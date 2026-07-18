@@ -11,8 +11,10 @@ name, clearly flagged in every response so it is never mistaken for live data.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -124,9 +126,18 @@ async def _geocode(client: httpx.AsyncClient, location: str) -> tuple[float, flo
     return d["lat"], d["lon"], display
 
 
+# 10-minute in-memory weather cache — keeps the lane board within API limits
+_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_CACHE_TTL = 600
+
+
 async def _get_weather(location: str) -> dict[str, Any]:
     if DEMO_MODE:
         return _demo_weather(location)
+    key = location.strip().lower()
+    hit = _CACHE.get(key)
+    if hit and time.time() - hit[0] < _CACHE_TTL:
+        return hit[1]
     async with httpx.AsyncClient(timeout=10) as client:
         lat, lon, display = await _geocode(client, location)
         r = await client.get(WEATHER_URL, params={
@@ -135,6 +146,7 @@ async def _get_weather(location: str) -> dict[str, Any]:
             raise HTTPException(502, "Weather service unavailable.")
         w = r.json()
         w["_display"] = display
+        _CACHE[key] = (time.time(), w)
         return w
 
 
@@ -356,6 +368,18 @@ _LANE_RECS = {
 }
 
 
+# Common IGS dispatch corridors (Odisha cement/GGBS logistics)
+PRESET_LANES = [
+    {"name": "Kalinganagar → Bhubaneswar", "origin": "Jajpur, IN", "destination": "Bhubaneswar, IN"},
+    {"name": "Kalinganagar → Meramandali", "origin": "Jajpur, IN", "destination": "Dhenkanal, IN"},
+    {"name": "Kalinganagar → Koira", "origin": "Jajpur, IN", "destination": "Koira, IN"},
+    {"name": "Rajgangpur → Bhubaneswar", "origin": "Rajgangpur, IN", "destination": "Bhubaneswar, IN"},
+    {"name": "Jharsuguda → Bhubaneswar (NH53)", "origin": "Jharsuguda, IN", "destination": "Bhubaneswar, IN"},
+    {"name": "Banharpali → Baloda Bazar", "origin": "Belpahar, IN", "destination": "Balodabazar, IN"},
+    {"name": "Paradeep → Bhubaneswar", "origin": "Paradip, IN", "destination": "Bhubaneswar, IN"},
+]
+
+
 def _verdict(score: float) -> tuple[str, str]:
     if score < 0.30:
         return "DISPATCH OK", "Conditions are fine for normal dispatch on this lane."
@@ -421,16 +445,9 @@ async def climate_risk(req: ClimateRequest) -> dict:
     }
 
 
-@app.post("/api/lane-risk")
-async def lane_risk(req: LaneRequest) -> dict:
-    cargo = req.cargo_type.strip().lower()
-    if cargo not in CARGO_TYPES:
-        raise HTTPException(400, f"cargo_type must be one of {CARGO_TYPES}")
-    if not req.origin.strip() or not req.destination.strip():
-        raise HTTPException(400, "origin and destination are required")
-
-    w_o = await _get_weather(req.origin)
-    w_d = await _get_weather(req.destination)
+async def _assess_lane(origin: str, destination: str, cargo: str) -> dict:
+    w_o = await _get_weather(origin)
+    w_d = await _get_weather(destination)
     snap_o, snap_d = _snapshot(w_o), _snapshot(w_d)
 
     scores = _lane_scores([w_o, w_d], cargo)
@@ -455,6 +472,53 @@ async def lane_risk(req: LaneRequest) -> dict:
         "factors": [f.model_dump() for f in _build_factors(scores, _LANE_META, details)],
         "recommendations": _pick_recs(scores, _LANE_RECS),
     }
+
+
+@app.post("/api/lane-risk")
+async def lane_risk(req: LaneRequest) -> dict:
+    cargo = req.cargo_type.strip().lower()
+    if cargo not in CARGO_TYPES:
+        raise HTTPException(400, f"cargo_type must be one of {CARGO_TYPES}")
+    if not req.origin.strip() or not req.destination.strip():
+        raise HTTPException(400, "origin and destination are required")
+    return await _assess_lane(req.origin, req.destination, cargo)
+
+
+@app.get("/api/lanes")
+def lanes() -> dict:
+    return {"lanes": PRESET_LANES}
+
+
+@app.get("/api/lane-board")
+async def lane_board(cargo_type: str = "bagged_cement") -> dict:
+    cargo = cargo_type.strip().lower()
+    if cargo not in CARGO_TYPES:
+        raise HTTPException(400, f"cargo_type must be one of {CARGO_TYPES}")
+
+    async def one(lane: dict) -> dict:
+        try:
+            r = await _assess_lane(lane["origin"], lane["destination"], cargo)
+            top = max(r["factors"], key=lambda f: f["score"])
+            return {
+                "name": lane["name"],
+                "origin": r["origin"]["place"],
+                "destination": r["destination"]["place"],
+                "score": r["overall_score"],
+                "level": r["overall_level"],
+                "verdict": r["verdict"],
+                "top_factor": f"{top['icon']} {top['label']}",
+                "top_factor_score": top["score"],
+                "error": None,
+            }
+        except HTTPException as e:
+            return {"name": lane["name"], "origin": lane["origin"],
+                    "destination": lane["destination"], "score": None, "level": None,
+                    "verdict": None, "top_factor": None, "top_factor_score": None,
+                    "error": str(e.detail)}
+
+    rows = await asyncio.gather(*(one(lane) for lane in PRESET_LANES))
+    rows = sorted(rows, key=lambda r: -(r["score"] or 0))
+    return {"demo_mode": DEMO_MODE, "cargo_type": cargo, "rows": rows}
 
 
 @app.get("/")
