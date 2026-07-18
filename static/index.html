@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EcoRisk — Climate & Logistics Weather Risk</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#ffffff; --text:#15202b; --muted:#5b6b7c;
+    --border:#e3e8ef; --accent:#0e7c5a; --accent-soft:#e6f4ef;
+    --low:#1a9e6b; --medium:#d99a06; --high:#e0662a; --critical:#cf3141;
+    --shadow:0 1px 3px rgba(16,24,40,.07),0 8px 24px rgba(16,24,40,.05);
+  }
+  [data-theme="dark"]{
+    --bg:#0e141b; --card:#18212b; --text:#e8eef4; --muted:#8fa0b0;
+    --border:#26313d; --accent:#2fbe8b; --accent-soft:#12302a;
+    --shadow:0 1px 3px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg);color:var(--text);min-height:100vh;transition:background .3s,color .3s}
+  .wrap{max-width:960px;margin:0 auto;padding:24px 20px 64px}
+
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+  .logo{display:flex;align-items:center;gap:10px;font-size:1.35rem;font-weight:700}
+  .logo .dot{width:12px;height:12px;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 0 4px var(--accent-soft)}
+  .logo small{font-weight:500;color:var(--muted);font-size:.8rem;display:block}
+  #themeBtn{background:var(--card);border:1px solid var(--border);border-radius:10px;
+    padding:8px 14px;cursor:pointer;color:var(--text);font-size:1rem;box-shadow:var(--shadow)}
+
+  .tabs{display:flex;gap:8px;margin-bottom:20px}
+  .tab{flex:1;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--card);
+    cursor:pointer;font-size:.95rem;font-weight:600;color:var(--muted);text-align:center;transition:.2s}
+  .tab.active{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;
+    padding:22px;box-shadow:var(--shadow);margin-bottom:18px}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:640px){.form-grid{grid-template-columns:1fr}}
+  label{font-size:.8rem;font-weight:600;color:var(--muted);display:block;margin-bottom:6px;
+    text-transform:uppercase;letter-spacing:.04em}
+  input,select{width:100%;padding:12px 14px;border:1px solid var(--border);border-radius:10px;
+    background:var(--bg);color:var(--text);font-size:1rem}
+  input:focus,select:focus{outline:2px solid var(--accent);border-color:transparent}
+  .btn{grid-column:1/-1;padding:14px;border:none;border-radius:10px;background:var(--accent);
+    color:#fff;font-size:1rem;font-weight:700;cursor:pointer;transition:filter .2s}
+  .btn:hover{filter:brightness(1.08)}
+  .btn:disabled{opacity:.6;cursor:wait}
+
+  .banner{display:none;padding:10px 16px;border-radius:10px;background:#fff4d6;color:#7a5a00;
+    font-size:.85rem;margin-bottom:16px;border:1px solid #f0d998}
+  [data-theme="dark"] .banner{background:#332a10;color:#e8c76a;border-color:#5a4a1a}
+  .error{display:none;padding:12px 16px;border-radius:10px;background:#fdecec;color:#a12633;
+    border:1px solid #f3c2c7;margin-bottom:16px;font-size:.9rem}
+  [data-theme="dark"] .error{background:#331418;color:#f0919b;border-color:#5a2229}
+
+  #results{display:none}
+  .score-row{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+  .gauge-box{position:relative;width:190px;height:120px;flex-shrink:0}
+  .gauge-box svg{width:100%;height:100%}
+  .gauge-val{position:absolute;bottom:2px;left:0;right:0;text-align:center;
+    font-size:1.9rem;font-weight:800}
+  .score-info h2{font-size:1.25rem;margin-bottom:4px}
+  .score-info .lvl{display:inline-block;padding:4px 12px;border-radius:999px;color:#fff;
+    font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+  .score-info p{color:var(--muted);font-size:.9rem;margin-top:8px;max-width:480px}
+  .verdict{font-size:1.05rem;font-weight:800;margin-top:6px}
+
+  .weather-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+  .w-item{background:var(--bg);border-radius:10px;padding:10px 12px;text-align:center}
+  .w-item .v{font-weight:700;font-size:1.05rem}
+  .w-item .k{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .strip-title{font-size:.85rem;font-weight:700;color:var(--muted);margin-bottom:10px}
+
+  .factor{margin-bottom:14px}
+  .factor .top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px}
+  .factor .name{font-weight:600;font-size:.95rem}
+  .factor .detail{color:var(--muted);font-size:.78rem}
+  .factor .pct{font-weight:700;font-size:.9rem}
+  .bar{height:8px;border-radius:99px;background:var(--bg);overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:99px;width:0;transition:width .9s ease}
+
+  .recs li{margin:8px 0 8px 4px;list-style:none;padding-left:26px;position:relative;font-size:.93rem}
+  .recs li::before{content:"✓";position:absolute;left:0;color:var(--accent);font-weight:800}
+
+  footer{text-align:center;color:var(--muted);font-size:.78rem;margin-top:28px}
+  .lane-only{display:none}
+  .spin{display:inline-block;width:16px;height:16px;border:2px solid #fff;border-top-color:transparent;
+    border-radius:50%;animation:sp .7s linear infinite;vertical-align:-3px;margin-right:8px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><span class="dot"></span>
+      <div>EcoRisk<small>Climate & Logistics Weather Risk Intelligence</small></div>
+    </div>
+    <button id="themeBtn" title="Toggle dark mode">🌙</button>
+  </header>
+
+  <div class="tabs">
+    <div class="tab active" data-mode="climate">🏠 Climate Risk</div>
+    <div class="tab" data-mode="lane">🚛 Lane Risk (Logistics)</div>
+  </div>
+
+  <div class="banner" id="demoBanner">⚠️ Demo mode — showing synthetic weather (no API key configured). Scores are illustrative.</div>
+  <div class="error" id="errBox"></div>
+
+  <div class="card">
+    <form id="riskForm" class="form-grid">
+      <div id="f-location" style="grid-column:1/-1">
+        <label>Location</label>
+        <input id="location" placeholder="e.g. Bhubaneswar, IN" value="Bhubaneswar, IN">
+      </div>
+      <div id="f-origin" class="lane-only">
+        <label>Origin (plant / depot)</label>
+        <input id="origin" placeholder="e.g. Jajpur, IN" value="Jajpur, IN">
+      </div>
+      <div id="f-dest" class="lane-only">
+        <label>Destination</label>
+        <input id="destination" placeholder="e.g. Bhubaneswar, IN" value="Bhubaneswar, IN">
+      </div>
+      <div id="f-prop">
+        <label>Property type</label>
+        <select id="property_type">
+          <option value="residential">Residential</option>
+          <option value="commercial" selected>Commercial</option>
+          <option value="industrial">Industrial</option>
+          <option value="agricultural">Agricultural</option>
+        </select>
+      </div>
+      <div id="f-cargo" class="lane-only">
+        <label>Cargo type</label>
+        <select id="cargo_type">
+          <option value="bagged_cement" selected>Bagged cement</option>
+          <option value="bulk_ggbs">Bulk GGBS (bulker)</option>
+          <option value="rmc">RMC (transit mixer)</option>
+          <option value="general">General cargo</option>
+        </select>
+      </div>
+      <button class="btn" id="goBtn" type="submit">Assess Risk</button>
+    </form>
+  </div>
+
+  <div id="results">
+    <div class="card">
+      <div class="score-row">
+        <div class="gauge-box">
+          <svg viewBox="0 0 200 120">
+            <path d="M15 110 A 85 85 0 0 1 185 110" fill="none" stroke="var(--bg)" stroke-width="16" stroke-linecap="round"/>
+            <path id="gaugeArc" d="M15 110 A 85 85 0 0 1 185 110" fill="none" stroke="var(--low)"
+                  stroke-width="16" stroke-linecap="round" stroke-dasharray="267" stroke-dashoffset="267"
+                  style="transition:stroke-dashoffset 1s ease, stroke .5s"/>
+          </svg>
+          <div class="gauge-val" id="gaugeVal">–</div>
+        </div>
+        <div class="score-info">
+          <h2 id="resTitle"></h2>
+          <span class="lvl" id="resLevel"></span>
+          <div class="verdict" id="resVerdict"></div>
+          <p id="resNote"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="weatherCard1">
+      <div class="strip-title" id="wTitle1">CURRENT WEATHER</div>
+      <div class="weather-strip" id="wStrip1"></div>
+    </div>
+    <div class="card lane-only" id="weatherCard2">
+      <div class="strip-title" id="wTitle2">DESTINATION WEATHER</div>
+      <div class="weather-strip" id="wStrip2"></div>
+    </div>
+
+    <div class="card">
+      <div class="strip-title">RISK FACTORS</div>
+      <div id="factors"></div>
+    </div>
+
+    <div class="card">
+      <div class="strip-title">RECOMMENDED ACTIONS</div>
+      <ul class="recs" id="recs"></ul>
+    </div>
+  </div>
+
+  <footer>EcoRisk · Rule-based risk scoring on live OpenWeatherMap data · Built by Gourav Parida</footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const LEVEL_COLOR={low:"var(--low)",medium:"var(--medium)",high:"var(--high)",critical:"var(--critical)"};
+let mode="climate";
+
+// theme
+const applyTheme=t=>{document.documentElement.dataset.theme=t;$("themeBtn").textContent=t==="dark"?"☀️":"🌙";localStorage.setItem("ecorisk-theme",t)};
+applyTheme(localStorage.getItem("ecorisk-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));
+$("themeBtn").onclick=()=>applyTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
+
+// tabs
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+  t.classList.add("active");mode=t.dataset.mode;
+  const lane=mode==="lane";
+  document.querySelectorAll(".lane-only").forEach(e=>e.style.display=lane?"":"none");
+  $("f-location").style.display=lane?"none":"";
+  $("f-prop").style.display=lane?"none":"";
+  $("weatherCard2").style.display="none";
+  $("results").style.display="none";
+});
+document.querySelectorAll(".lane-only").forEach(e=>e.style.display="none");
+
+// health check -> demo banner
+fetch("/health").then(r=>r.json()).then(d=>{if(d.demo_mode)$("demoBanner").style.display="block"}).catch(()=>{});
+
+function weatherStrip(el,w){
+  el.innerHTML=[
+    ["🌡️",w.temperature+"°C","Temp"],["🤒",w.feels_like+"°C","Feels like"],
+    ["💧",w.humidity+"%","Humidity"],["💨",w.wind_speed+" m/s","Wind"],
+    ["🌧️",w.rain_1h+" mm/h","Rain"],["👁️",(w.visibility/1000).toFixed(1)+" km","Visibility"]
+  ].map(([i,v,k])=>`<div class="w-item"><div>${i}</div><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+}
+
+function render(d){
+  $("results").style.display="block";
+  const pct=Math.round(d.overall_score*100);
+  const color=LEVEL_COLOR[d.overall_level];
+  const arc=$("gaugeArc");
+  arc.style.stroke=color;
+  arc.style.strokeDashoffset=267-(267*d.overall_score);
+  $("gaugeVal").textContent=pct;
+  $("gaugeVal").style.color=color;
+  $("resLevel").textContent=d.overall_level+" risk";
+  $("resLevel").style.background=color;
+
+  if(mode==="climate"){
+    $("resTitle").textContent=d.location+" · "+d.property_type;
+    $("resVerdict").textContent="";
+    $("resNote").textContent=d.weather.description;
+    $("wTitle1").textContent="CURRENT WEATHER — "+d.location.toUpperCase();
+    weatherStrip($("wStrip1"),d.weather);
+    $("weatherCard2").style.display="none";
+  }else{
+    $("resTitle").textContent=d.origin.place+" → "+d.destination.place+" · "+d.cargo_type.replace("_"," ");
+    $("resVerdict").textContent=d.verdict;
+    $("resVerdict").style.color=color;
+    $("resNote").textContent=d.verdict_note;
+    $("wTitle1").textContent="ORIGIN — "+d.origin.place.toUpperCase();
+    weatherStrip($("wStrip1"),d.origin);
+    $("weatherCard2").style.display="block";
+    $("wTitle2").textContent="DESTINATION — "+d.destination.place.toUpperCase();
+    weatherStrip($("wStrip2"),d.destination);
+  }
+
+  $("factors").innerHTML=d.factors.map(f=>`
+    <div class="factor">
+      <div class="top">
+        <span class="name">${f.icon} ${f.label} <span class="detail">· ${f.detail}</span></span>
+        <span class="pct" style="color:${LEVEL_COLOR[f.level]}">${Math.round(f.score*100)}</span>
+      </div>
+      <div class="bar"><i data-w="${f.score*100}" style="background:${LEVEL_COLOR[f.level]}"></i></div>
+    </div>`).join("");
+  requestAnimationFrame(()=>requestAnimationFrame(()=>
+    document.querySelectorAll(".bar i").forEach(b=>b.style.width=b.dataset.w+"%")));
+
+  $("recs").innerHTML=d.recommendations.map(r=>`<li>${r}</li>`).join("");
+  $("results").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+
+$("riskForm").onsubmit=async e=>{
+  e.preventDefault();
+  $("errBox").style.display="none";
+  const btn=$("goBtn");btn.disabled=true;
+  btn.innerHTML='<span class="spin"></span>Assessing…';
+  try{
+    const url=mode==="climate"?"/api/climate-risk":"/api/lane-risk";
+    const body=mode==="climate"
+      ?{location:$("location").value,property_type:$("property_type").value}
+      :{origin:$("origin").value,destination:$("destination").value,cargo_type:$("cargo_type").value};
+    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.detail||"Request failed");
+    render(d);
+  }catch(err){
+    $("errBox").textContent=err.message;
+    $("errBox").style.display="block";
+  }finally{
+    btn.disabled=false;btn.textContent="Assess Risk";
+  }
+};
+</script>
+</body>
+</html>
