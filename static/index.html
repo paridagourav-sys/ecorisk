@@ -100,7 +100,7 @@
     font-size:.72rem;font-weight:700;white-space:nowrap}
 
   footer{text-align:center;color:var(--muted);font-size:.78rem;margin-top:28px}
-  .lane-only{display:none}
+  .hide{display:none !important}
   .spin{display:inline-block;width:16px;height:16px;border:2px solid #fff;border-top-color:transparent;
     border-radius:50%;animation:sp .7s linear infinite;vertical-align:-3px;margin-right:8px}
   @keyframes sp{to{transform:rotate(360deg)}}
@@ -129,11 +129,11 @@
         <label>Location</label>
         <input id="location" placeholder="e.g. Bhubaneswar, IN" value="Bhubaneswar, IN">
       </div>
-      <div id="f-origin" class="lane-only">
+      <div id="f-origin" class="lane-only hide">
         <label>Origin (plant / depot)</label>
         <input id="origin" placeholder="e.g. Jajpur, IN" value="Jajpur, IN">
       </div>
-      <div id="f-dest" class="lane-only">
+      <div id="f-dest" class="lane-only hide">
         <label>Destination</label>
         <input id="destination" placeholder="e.g. Bhubaneswar, IN" value="Bhubaneswar, IN">
       </div>
@@ -146,7 +146,7 @@
           <option value="agricultural">Agricultural</option>
         </select>
       </div>
-      <div id="f-cargo" class="lane-only">
+      <div id="f-cargo" class="lane-only hide">
         <label>Cargo type</label>
         <select id="cargo_type">
           <option value="bagged_cement" selected>Bagged cement</option>
@@ -155,9 +155,9 @@
           <option value="general">General cargo</option>
         </select>
       </div>
-      <div class="chips lane-only" id="laneChips"></div>
+      <div class="chips lane-only hide" id="laneChips"></div>
       <button class="btn" id="goBtn" type="submit">Assess Risk</button>
-      <button class="btn secondary lane-only" id="boardBtn" type="button" style="grid-column:1/-1">📋 Lane Board — assess all corridors</button>
+      <button class="btn secondary lane-only hide" id="boardBtn" type="button" style="grid-column:1/-1">📋 Lane Board — assess all corridors</button>
     </form>
   </div>
 
@@ -196,7 +196,7 @@
       <div class="strip-title" id="wTitle1">CURRENT WEATHER</div>
       <div class="weather-strip" id="wStrip1"></div>
     </div>
-    <div class="card lane-only" id="weatherCard2">
+    <div class="card lane-only hide" id="weatherCard2">
       <div class="strip-title" id="wTitle2">DESTINATION WEATHER</div>
       <div class="weather-strip" id="wStrip2"></div>
     </div>
@@ -230,14 +230,13 @@ document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
   document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
   t.classList.add("active");mode=t.dataset.mode;
   const lane=mode==="lane";
-  document.querySelectorAll(".lane-only").forEach(e=>e.style.display=lane?"":"none");
-  $("f-location").style.display=lane?"none":"";
-  $("f-prop").style.display=lane?"none":"";
-  $("weatherCard2").style.display="none";
+  document.querySelectorAll(".lane-only").forEach(e=>e.classList.toggle("hide",!lane));
+  $("f-location").classList.toggle("hide",lane);
+  $("f-prop").classList.toggle("hide",lane);
+  $("weatherCard2").classList.add("hide");
   $("results").style.display="none";
   $("boardCard").style.display="none";
 });
-document.querySelectorAll(".lane-only").forEach(e=>e.style.display="none");
 
 // preset lane chips
 fetch("/api/lanes").then(r=>r.json()).then(d=>{
@@ -309,7 +308,7 @@ function render(d){
     $("resNote").textContent=d.weather.description;
     $("wTitle1").textContent="CURRENT WEATHER — "+d.location.toUpperCase();
     weatherStrip($("wStrip1"),d.weather);
-    $("weatherCard2").style.display="none";
+    $("weatherCard2").classList.add("hide");
   }else{
     $("resTitle").textContent=d.origin.place+" → "+d.destination.place+" · "+d.cargo_type.replace("_"," ");
     $("resVerdict").textContent=d.verdict;
@@ -317,7 +316,7 @@ function render(d){
     $("resNote").textContent=d.verdict_note;
     $("wTitle1").textContent="ORIGIN — "+d.origin.place.toUpperCase();
     weatherStrip($("wStrip1"),d.origin);
-    $("weatherCard2").style.display="block";
+    $("weatherCard2").classList.remove("hide");
     $("wTitle2").textContent="DESTINATION — "+d.destination.place.toUpperCase();
     weatherStrip($("wStrip2"),d.destination);
   }
