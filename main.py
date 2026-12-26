@@ -116,6 +116,8 @@ def _demo_weather(place: str) -> dict[str, Any]:
 
 async def _geocode(client: httpx.AsyncClient, location: str) -> tuple[float, float, str]:
     r = await client.get(GEO_URL, params={"q": location, "limit": 1, "appid": OWM_KEY})
+    if r.status_code not in (200, 400, 404):  # bad key, rate limit or outage, so not the visitor's spelling
+        raise HTTPException(502, "Weather service unavailable.")
     if r.status_code != 200 or not r.json():
         raise HTTPException(404, f"Location '{location}' not found. Try 'City, IN'.")
     d = r.json()[0]
@@ -138,16 +140,19 @@ async def _get_weather(location: str) -> dict[str, Any]:
     hit = _CACHE.get(key)
     if hit and time.time() - hit[0] < _CACHE_TTL:
         return hit[1]
-    async with httpx.AsyncClient(timeout=10) as client:
-        lat, lon, display = await _geocode(client, location)
-        r = await client.get(WEATHER_URL, params={
-            "lat": lat, "lon": lon, "appid": OWM_KEY, "units": "metric"})
-        if r.status_code != 200:
-            raise HTTPException(502, "Weather service unavailable.")
-        w = r.json()
-        w["_display"] = display
-        _CACHE[key] = (time.time(), w)
-        return w
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            lat, lon, display = await _geocode(client, location)
+            r = await client.get(WEATHER_URL, params={
+                "lat": lat, "lon": lon, "appid": OWM_KEY, "units": "metric"})
+    except httpx.HTTPError:  # timeout or no connection
+        raise HTTPException(502, "Weather service unavailable.") from None
+    if r.status_code != 200:
+        raise HTTPException(502, "Weather service unavailable.")
+    w = r.json()
+    w["_display"] = display
+    _CACHE[key] = (time.time(), w)
+    return w
 
 
 def _snapshot(w: dict[str, Any]) -> Weather:
@@ -164,6 +169,17 @@ def _snapshot(w: dict[str, Any]) -> Weather:
         lat=w["coord"]["lat"],
         lon=w["coord"]["lon"],
     )
+
+
+def _reading(w: dict[str, Any]) -> dict[str, Any]:
+    """The exact, unrounded values _lane_scores uses, so the page can work out what-ifs."""
+    return {
+        "code": w["weather"][0]["id"],
+        "rain": float(w.get("rain", {}).get("1h", 0.0)),
+        "wind": w["wind"]["speed"],
+        "feels_like": w["main"]["feels_like"],
+        "visibility": int(w.get("visibility", 10000)),
+    }
 
 
 # ── Scoring helpers ───────────────────────────────────────────────────────────
@@ -372,7 +388,7 @@ _LANE_RECS = {
 PRESET_LANES = [
     {"name": "Kalinganagar → Bhubaneswar", "origin": "Jajpur, IN", "destination": "Bhubaneswar, IN"},
     {"name": "Kalinganagar → Meramandali", "origin": "Jajpur, IN", "destination": "Dhenkanal, IN"},
-    {"name": "Kalinganagar → Koira", "origin": "Jajpur, IN", "destination": "Koira, IN"},
+    {"name": "Kalinganagar → Koira", "origin": "Jajpur, IN", "destination": "Koira, Odisha, IN"},
     {"name": "Rajgangpur → Bhubaneswar", "origin": "Rajgangpur, IN", "destination": "Bhubaneswar, IN"},
     {"name": "Jharsuguda → Bhubaneswar (NH53)", "origin": "Jharsuguda, IN", "destination": "Bhubaneswar, IN"},
     {"name": "Banharpali → Baloda Bazar", "origin": "Belpahar, IN", "destination": "Balodabazar, IN"},
@@ -464,6 +480,7 @@ async def _assess_lane(origin: str, destination: str, cargo: str) -> dict:
         "demo_mode": DEMO_MODE,
         "origin": snap_o.model_dump(),
         "destination": snap_d.model_dump(),
+        "readings": [_reading(w_o), _reading(w_d)],
         "cargo_type": cargo,
         "overall_score": overall,
         "overall_level": _level(overall),
